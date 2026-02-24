@@ -37,7 +37,7 @@ export interface Client {
   code_postal: string;
   ville: string;
   telephone?: string;
-  email?: string;
+  email: string;
 }
 
 // === INTERVENTION / DEVIS ===
@@ -49,6 +49,13 @@ export interface Intervention {
   artisan?: Artisan;
   client: Client;
   lignes: LigneFacturation[];
+  
+  // Lien de paiement (optionnel, inclus dans le mail du devis)
+  lien_paiement?: string;
+  
+  // Commission manuelle (interne, non affichée au client)
+  commission_ht: number;
+  commission_ttc: number;
   
   // Calculs automatiques
   total_main_oeuvre_ht: number;
@@ -96,10 +103,16 @@ export const STATUT_LABELS: Record<Intervention['statut'], string> = {
 };
 
 // === UTILITY FUNCTIONS ===
+// Le prix_unitaire est saisi en TTC, on calcule le HT automatiquement
 export function calculateLineTotals(ligne: Pick<LigneFacturation, 'quantite' | 'prix_unitaire' | 'tva'>): Pick<LigneFacturation, 'total_ht' | 'total_ttc'> {
-  const total_ht = ligne.quantite * ligne.prix_unitaire;
-  const total_ttc = total_ht * (1 + ligne.tva / 100);
-  return { total_ht, total_ttc };
+  // prix_unitaire est en TTC
+  const total_ttc = ligne.quantite * ligne.prix_unitaire;
+  // On calcule le HT à partir du TTC
+  const total_ht = total_ttc / (1 + ligne.tva / 100);
+  return { 
+    total_ht: Math.round(total_ht * 100) / 100, 
+    total_ttc: Math.round(total_ttc * 100) / 100 
+  };
 }
 
 export function calculateInterventionTotals(lignes: LigneFacturation[]): {

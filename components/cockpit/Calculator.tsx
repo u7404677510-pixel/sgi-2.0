@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Calculator as CalcIcon, TrendingUp, FileText, Download, Sparkles, ChevronRight } from 'lucide-react';
+import { Calculator as CalcIcon, TrendingUp, FileText, Download, Sparkles, ChevronRight, Percent } from 'lucide-react';
 import { GlassPanel, HexButton, CircleProgress } from '@/components/jarvis';
 
 interface CalculatorProps {
@@ -11,26 +11,41 @@ interface CalculatorProps {
     total_frais_ht: number;
     total_global_ht: number;
     total_global_ttc: number;
+    commission_ht: number;
+    commission_ttc: number;
   };
   onGeneratePDF: () => void;
   onSave: () => void;
+  onCommissionChange: (amount: number) => void;
+  onNewDevis?: () => void;
   isValid: boolean;
   isSaving: boolean;
+  isEdit?: boolean;
 }
 
 export function Calculator({
   totals,
   onGeneratePDF,
   onSave,
+  onCommissionChange,
+  onNewDevis,
   isValid,
   isSaving,
+  isEdit = false,
 }: CalculatorProps) {
-  const { total_main_oeuvre_ht, total_materiel_ht, total_frais_ht, total_global_ht, total_global_ttc } = totals;
+  const { total_main_oeuvre_ht, total_materiel_ht, commission_ht, commission_ttc } = totals;
+  
+  // Calcul des TTC
+  const total_main_oeuvre_ttc = Math.round(total_main_oeuvre_ht * 1.20 * 100) / 100;
+  const total_materiel_ttc = Math.round(total_materiel_ht * 1.20 * 100) / 100;
+  
+  // Total client = main d'oeuvre + materiel (sans commission)
+  const total_client_ht = total_main_oeuvre_ht + total_materiel_ht;
+  const total_client_ttc = total_main_oeuvre_ttc + total_materiel_ttc;
 
-  const totalForPercentage = total_global_ht || 1;
-  const mainOeuvrePercent = Math.round((total_main_oeuvre_ht / totalForPercentage) * 100);
-  const materielPercent = Math.round((total_materiel_ht / totalForPercentage) * 100);
-  const fraisPercent = Math.round((total_frais_ht / totalForPercentage) * 100);
+  const totalForPercentage = total_client_ttc || 1;
+  const mainOeuvrePercent = Math.round((total_main_oeuvre_ttc / totalForPercentage) * 100);
+  const materielPercent = Math.round((total_materiel_ttc / totalForPercentage) * 100);
 
   return (
     <GlassPanel className="p-6" glow>
@@ -80,15 +95,9 @@ export function Calculator({
           </CircleProgress>
           <p className="text-[10px] mt-2" style={{ color: 'rgba(0, 255, 255, 0.5)' }}>Matériel</p>
         </div>
-        <div className="text-center">
-          <CircleProgress progress={fraisPercent} size={65} color="green">
-            <span className="text-[11px] font-mono" style={{ color: '#00FF88' }}>{fraisPercent}%</span>
-          </CircleProgress>
-          <p className="text-[10px] mt-2" style={{ color: 'rgba(0, 255, 255, 0.5)' }}>Frais</p>
-        </div>
       </div>
 
-      {/* Detailed Breakdown - Premium */}
+      {/* Detailed Breakdown - Client visible */}
       <div className="space-y-2 mb-6">
         <div 
           className="flex items-center justify-between py-3 px-4 rounded-lg transition-all hover:bg-opacity-10"
@@ -99,7 +108,7 @@ export function Calculator({
             <span className="text-sm" style={{ color: 'rgba(0, 255, 255, 0.7)' }}>Main d&apos;œuvre</span>
           </div>
           <span className="font-mono text-sm" style={{ color: '#FF8C00' }}>
-            {total_main_oeuvre_ht.toFixed(2)} €
+            {total_main_oeuvre_ttc.toFixed(2)} € TTC
           </span>
         </div>
         <div 
@@ -111,24 +120,12 @@ export function Calculator({
             <span className="text-sm" style={{ color: 'rgba(0, 255, 255, 0.7)' }}>Matériel</span>
           </div>
           <span className="font-mono text-sm" style={{ color: '#00FFFF' }}>
-            {total_materiel_ht.toFixed(2)} €
-          </span>
-        </div>
-        <div 
-          className="flex items-center justify-between py-3 px-4 rounded-lg"
-          style={{ backgroundColor: 'rgba(0, 255, 136, 0.05)' }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: '#00FF88' }} />
-            <span className="text-sm" style={{ color: 'rgba(0, 255, 255, 0.7)' }}>Frais de mise en relation</span>
-          </div>
-          <span className="font-mono text-sm" style={{ color: '#00FF88' }}>
-            {total_frais_ht.toFixed(2)} €
+            {total_materiel_ttc.toFixed(2)} € TTC
           </span>
         </div>
       </div>
 
-      {/* Totals - Premium */}
+      {/* Total Client - Premium */}
       <div 
         className="rounded-xl p-5 mb-6"
         style={{
@@ -137,9 +134,9 @@ export function Calculator({
         }}
       >
         <div className="flex items-center justify-between mb-3 pb-3" style={{ borderBottom: '1px solid rgba(0, 255, 255, 0.1)' }}>
-          <span style={{ color: 'rgba(0, 255, 255, 0.6)', fontSize: '13px' }}>Total HT</span>
+          <span style={{ color: 'rgba(0, 255, 255, 0.6)', fontSize: '13px' }}>Total Client HT</span>
           <span className="font-mono text-lg" style={{ color: '#00FFFF' }}>
-            {total_global_ht.toFixed(2)} €
+            {total_client_ht.toFixed(2)} €
           </span>
         </div>
         <div className="flex items-center justify-between">
@@ -149,7 +146,7 @@ export function Calculator({
               className="font-display uppercase"
               style={{ color: '#00FF88', letterSpacing: '0.1em', fontSize: '12px' }}
             >
-              Total TTC
+              Total Client TTC
             </span>
           </div>
           <motion.span
@@ -158,13 +155,63 @@ export function Calculator({
               color: '#00FF88',
               textShadow: '0 0 20px rgba(0, 255, 136, 0.5)',
             }}
-            key={total_global_ttc}
+            key={total_client_ttc}
             initial={{ scale: 1.2 }}
             animate={{ scale: 1 }}
           >
-            {total_global_ttc.toFixed(2)} €
+            {total_client_ttc.toFixed(2)} €
           </motion.span>
         </div>
+      </div>
+
+      {/* Commission Input - Internal */}
+      <div 
+        className="rounded-xl p-4 mb-6"
+        style={{
+          backgroundColor: 'rgba(167, 139, 250, 0.08)',
+          border: '1px solid rgba(167, 139, 250, 0.25)',
+        }}
+      >
+        <div className="flex items-center gap-2 mb-3">
+          <Percent size={14} style={{ color: '#A78BFA' }} />
+          <span style={{ color: '#A78BFA', fontSize: '11px', letterSpacing: '0.1em' }} className="uppercase">
+            Commission (interne)
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex-1 relative">
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={commission_ttc || ''}
+              onChange={(e) => onCommissionChange(parseFloat(e.target.value) || 0)}
+              placeholder="0.00"
+              className="w-full px-4 py-3 rounded-lg font-mono text-right pr-14"
+              style={{
+                backgroundColor: 'rgba(0, 0, 0, 0.4)',
+                border: '1px solid rgba(167, 139, 250, 0.3)',
+                color: '#A78BFA',
+                outline: 'none',
+              }}
+            />
+            <span 
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-sm"
+              style={{ color: 'rgba(167, 139, 250, 0.5)' }}
+            >
+              € TTC
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: '1px solid rgba(167, 139, 250, 0.15)' }}>
+          <span style={{ color: 'rgba(167, 139, 250, 0.6)', fontSize: '12px' }}>Commission HT</span>
+          <span className="font-mono text-sm" style={{ color: '#A78BFA' }}>
+            {commission_ht.toFixed(2)} €
+          </span>
+        </div>
+        <p style={{ color: 'rgba(167, 139, 250, 0.4)', fontSize: '10px', marginTop: '8px' }}>
+          Non visible sur les documents clients
+        </p>
       </div>
 
       {/* Revenue Split Info - Enhanced */}
@@ -178,7 +225,7 @@ export function Calculator({
         <div className="flex items-center gap-2 mb-3">
           <TrendingUp size={14} style={{ color: 'rgba(0, 255, 255, 0.5)' }} />
           <span style={{ color: 'rgba(0, 255, 255, 0.5)', fontSize: '11px', letterSpacing: '0.1em' }} className="uppercase">
-            Répartition
+            Répartition interne (TTC)
           </span>
         </div>
         <div className="space-y-2">
@@ -188,7 +235,7 @@ export function Calculator({
               <span style={{ color: 'rgba(0, 255, 255, 0.6)', fontSize: '12px' }}>Artisan reçoit</span>
             </div>
             <span className="font-mono text-sm" style={{ color: '#FF8C00' }}>
-              {total_main_oeuvre_ht.toFixed(2)} €
+              {(total_main_oeuvre_ttc - commission_ttc).toFixed(2)} € TTC
             </span>
           </div>
           <div className="flex items-center justify-between">
@@ -197,7 +244,7 @@ export function Calculator({
               <span style={{ color: 'rgba(0, 255, 255, 0.6)', fontSize: '12px' }}>Joel reçoit</span>
             </div>
             <span className="font-mono text-sm" style={{ color: '#00FFFF' }}>
-              {(total_materiel_ht + total_frais_ht).toFixed(2)} €
+              {(total_materiel_ttc + commission_ttc).toFixed(2)} € TTC
             </span>
           </div>
         </div>
@@ -205,6 +252,20 @@ export function Calculator({
 
       {/* Actions - Enhanced */}
       <div className="space-y-3">
+        {isEdit && (
+          <div 
+            className="px-3 py-2 rounded-lg mb-2 text-center"
+            style={{
+              backgroundColor: 'rgba(255, 140, 0, 0.1)',
+              border: '1px solid rgba(255, 140, 0, 0.3)',
+            }}
+          >
+            <span style={{ color: '#FF8C00', fontSize: '12px', fontWeight: 500 }}>
+              Mode Modification
+            </span>
+          </div>
+        )}
+        
         <HexButton
           className="w-full"
           onClick={onSave}
@@ -212,8 +273,19 @@ export function Calculator({
           disabled={!isValid}
           hexShape={false}
         >
-          Sauvegarder le devis
+          {isEdit ? 'Mettre à jour' : 'Sauvegarder le devis'}
         </HexButton>
+        
+        {isEdit && onNewDevis && (
+          <HexButton
+            className="w-full"
+            variant="secondary"
+            onClick={onNewDevis}
+            hexShape={false}
+          >
+            Nouveau devis
+          </HexButton>
+        )}
         
         <HexButton
           className="w-full"
@@ -223,7 +295,7 @@ export function Calculator({
           disabled={!isValid}
           hexShape={false}
         >
-          Générer les 4 PDFs
+          Générer les PDFs
         </HexButton>
       </div>
 
@@ -243,21 +315,21 @@ export function Calculator({
         </div>
         <div className="grid grid-cols-2 gap-2">
           {[
-            'Devis Global',
-            'Facture Artisan',
-            'Facture Matériel',
-            'Facture Commission',
-          ].map((doc, i) => (
+            { name: 'Devis Global', color: '#FF8C00', note: 'Client' },
+            { name: 'Facture Artisan', color: '#00FFFF', note: 'Client' },
+            { name: 'Facture Matériel', color: '#00FF88', note: 'Client' },
+            { name: 'Facture Commission', color: '#A78BFA', note: 'Interne' },
+          ].map((doc) => (
             <div 
-              key={doc}
+              key={doc.name}
               className="flex items-center gap-2 px-2 py-1.5 rounded"
               style={{ backgroundColor: 'rgba(0, 255, 255, 0.03)' }}
             >
               <div 
                 className="w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: ['#FF8C00', '#00FFFF', '#00FF88', '#A78BFA'][i] }}
+                style={{ backgroundColor: doc.color }}
               />
-              <span style={{ color: 'rgba(0, 255, 255, 0.5)', fontSize: '10px' }}>{doc}</span>
+              <span style={{ color: 'rgba(0, 255, 255, 0.5)', fontSize: '10px' }}>{doc.name}</span>
             </div>
           ))}
         </div>

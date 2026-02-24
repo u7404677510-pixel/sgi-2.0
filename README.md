@@ -1,29 +1,37 @@
-# Joel Systems - Système de Facturation Intelligente
+# S.G.I 2.0 - Système de Gestion des Interventions
 
-Interface de facturation immersive style J.A.R.V.I.S. (Iron Man) développée avec Next.js 14.
+Interface de facturation immersive style J.A.R.V.I.S. (Iron Man) développée avec Next.js 14 pour **SAS JOEL**.
 
 ## Aperçu
 
-Joel Systems est un logiciel de facturation conçu pour les apporteurs d'affaires qui gèrent des artisans partenaires. Il génère automatiquement 4 documents PDF par intervention :
+S.G.I 2.0 est un logiciel de facturation conçu pour les apporteurs d'affaires qui gèrent des artisans partenaires. Il génère automatiquement 4 documents PDF par intervention :
 
-1. **Devis Global** - Récapitulatif complet pour le client
+1. **Devis Global** - Récapitulatif complet pour le client (Main d'œuvre artisan + Matériel Joel)
 2. **Facture Artisan** - Avec en-tête et logo de l'artisan (main d'œuvre)
-3. **Facture Matériel** - En-tête Joel (matériel fourni)
-4. **Facture Frais** - En-tête Joel (frais de mise en relation)
+3. **Facture Matériel** - En-tête SAS JOEL (matériel fourni)
+4. **Facture Frais** - En-tête SAS JOEL (frais de mise en relation 30%)
 
 ## Fonctionnalités
 
-### Module A : Database Artisans ("L'Armurerie")
+### Module A : Database Artisans
 - Gestion CRUD complète des artisans partenaires
-- Upload de logos vers Supabase Storage
-- Recherche et filtrage
+- Informations complètes (SIRET, adresse, contact)
 
-### Module B : Cockpit Devis ("Interface de Commande")
+### Module B : Cockpit Devis
 - Sélection d'artisan
 - Informations client
-- Éditeur de lignes avec drag & drop
-- Calculateur temps réel
+- Éditeur de lignes (main d'œuvre / matériel)
+- Calcul automatique des frais de mise en relation (30%)
 - Génération automatique des 4 PDFs
+
+### Module C : Database Interventions
+- Historique de toutes les interventions
+- Visualisation détaillée
+- Génération des PDFs à tout moment
+
+### Module D : Statistiques
+- Vue d'ensemble du chiffre d'affaires
+- Répartition par type (main d'œuvre, matériel, frais)
 
 ## Stack Technique
 
@@ -31,7 +39,7 @@ Joel Systems est un logiciel de facturation conçu pour les apporteurs d'affaire
 - **Styling** : Tailwind CSS + Design System JARVIS personnalisé
 - **Animation** : Framer Motion
 - **State Management** : Zustand
-- **Backend** : Supabase (PostgreSQL + Storage)
+- **Backend** : Firebase Firestore
 - **PDF** : @react-pdf/renderer
 
 ## Installation
@@ -39,36 +47,14 @@ Joel Systems est un logiciel de facturation conçu pour les apporteurs d'affaire
 ### 1. Cloner et installer
 
 ```bash
-cd joel-systems
 npm install
 ```
 
-### 2. Configuration Supabase
+### 2. Configuration Firebase
 
-1. Créez un projet sur [Supabase](https://supabase.com)
-2. Copiez les credentials dans `.env.local` :
+Le projet est déjà configuré avec Firebase. Les données sont stockées dans Firestore.
 
-```bash
-cp .env.local.example .env.local
-```
-
-Éditez `.env.local` :
-```
-NEXT_PUBLIC_SUPABASE_URL=https://votre-projet.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=votre-clé-anon
-```
-
-### 3. Configuration Base de Données
-
-Dans l'éditeur SQL de Supabase, exécutez le contenu de `supabase-setup.sql`.
-
-### 4. Configuration Storage
-
-1. Dans Supabase Dashboard > Storage
-2. Créez un bucket nommé `logos`
-3. Rendez-le public
-
-### 5. Lancer le projet
+### 3. Lancer le projet
 
 ```bash
 npm run dev
@@ -79,47 +65,53 @@ Ouvrez [http://localhost:3000](http://localhost:3000)
 ## Structure du Projet
 
 ```
-joel-systems/
 ├── app/                    # Pages Next.js (App Router)
-│   ├── page.tsx           # Dashboard
+│   ├── page.tsx           # Page d'accueil
 │   ├── artisans/          # Module Artisans
-│   └── cockpit/           # Module Devis
+│   ├── cockpit/           # Module Devis
+│   ├── database/          # Historique interventions
+│   └── stats/             # Statistiques
 ├── components/
 │   ├── jarvis/            # Design System JARVIS
 │   ├── artisans/          # Composants artisans
 │   ├── cockpit/           # Composants devis
 │   └── pdf/               # Templates PDF
 ├── stores/                # Zustand stores
-├── lib/                   # Utilitaires (Supabase, etc.)
-├── types/                 # Types TypeScript
-└── styles/                # CSS global
+├── lib/                   # Firebase config
+└── types/                 # Types TypeScript
 ```
 
 ## Design System JARVIS
 
 ### Couleurs
 - Fond : `#050505` (noir abysse)
-- Accent : `#00FFFF` (cyan néon)
+- Accent : `#A78BFA` (violet néon)
 - Orange : `#FF6B00`
-- Vert : `#00FF88`
-- Violet : `#8B5CF6`
+- Cyan : `#00FFFF`
 
 ### Composants
 - `GlassPanel` - Panels glassmorphism
 - `HexButton` - Boutons hexagonaux
 - `NeonText` - Texte avec effet néon
-- `CircleProgress` - Indicateurs circulaires
-- `JarvisLayout` - Layout avec cercles concentriques animés
+- `JarvisLayout` - Layout avec animations
 
 ## Workflow de Facturation
 
 ```
-Client paye Total → Joel reçoit tout
+Client paye Total → SAS JOEL reçoit tout
                   ↓
-         Joel reverse à l'artisan (main d'œuvre)
+         JOEL reverse à l'artisan (main d'œuvre - frais)
                   ↓
-         Joel garde : Matériel + Frais de mise en relation
+         JOEL garde : Matériel + Frais de mise en relation (30%)
 ```
+
+## Informations Société
+
+**SAS JOEL**
+- Adresse : 45 Rue Boursault, 75017 PARIS
+- SIRET : 99322187800016
+- Téléphone : 01 41 69 10 08
+- Email : contact@monjoel.com
 
 ## Scripts
 
@@ -132,4 +124,4 @@ npm run lint     # Vérification ESLint
 
 ## Licence
 
-Projet privé - Tous droits réservés
+Projet privé - SAS JOEL - Tous droits réservés

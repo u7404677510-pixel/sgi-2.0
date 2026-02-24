@@ -23,21 +23,19 @@ export function DevisGlobal({ intervention, joelInfo, artisan }: DevisGlobalProp
     return amount.toFixed(2) + ' €';
   };
 
-  // Séparer les lignes par type
+  // Séparer les lignes par type (sans les frais - non visibles au client)
   const lignesMainOeuvre = intervention.lignes.filter(l => l.type === 'main_oeuvre');
   const lignesMateriel = intervention.lignes.filter(l => l.type === 'materiel');
   
-  // Calculer les totaux pour chaque section
-  // Main d'oeuvre : inclut les frais de mise en relation (cachés au client)
-  const totalMainOeuvreHT = intervention.total_main_oeuvre_ht + intervention.total_frais_ht;
-  const totalMainOeuvreTTC = lignesMainOeuvre.reduce((sum, l) => sum + l.total_ttc, 0) +
-    intervention.lignes.filter(l => l.type === 'frais_relation').reduce((sum, l) => sum + l.total_ttc, 0);
+  // Calculer les totaux pour chaque section (SANS commission - non visible au client)
+  const totalMainOeuvreHT = intervention.total_main_oeuvre_ht;
+  const totalMainOeuvreTTC = lignesMainOeuvre.reduce((sum, l) => sum + l.total_ttc, 0);
   
   // Matériel
   const totalMaterielHT = intervention.total_materiel_ht;
   const totalMaterielTTC = lignesMateriel.reduce((sum, l) => sum + l.total_ttc, 0);
   
-  // Total combiné
+  // Total combiné (ce que le client paye)
   const totalCombineHT = totalMainOeuvreHT + totalMaterielHT;
   const totalCombineTTC = totalMainOeuvreTTC + totalMaterielTTC;
 

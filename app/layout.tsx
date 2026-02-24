@@ -4,8 +4,8 @@ import { JarvisLayout } from "@/components/jarvis";
 import { FirebaseProvider } from "@/components/FirebaseProvider";
 
 export const metadata: Metadata = {
-  title: "Joel Systems | Facturation Intelligente",
-  description: "Système de facturation avancé avec interface JARVIS",
+  title: "SAS JOEL | S.G.I 2.0",
+  description: "Système de Gestion des Interventions - SAS JOEL",
 };
 
 export default function RootLayout({

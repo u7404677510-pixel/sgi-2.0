@@ -2,21 +2,25 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { SocieteJoel } from '@/types';
 
-// Default Joel config
+// Incrementer cette version pour forcer la mise a jour des infos societe
+const CONFIG_VERSION = 2;
+
+// Informations officielles de la societe SAS JOEL
 const defaultJoelConfig: SocieteJoel = {
   id: 1,
-  nom: 'Joel Systems',
-  adresse: '123 Rue de la Technologie, 75001 Paris',
-  siret: '123 456 789 00012',
-  telephone: '01 23 45 67 89',
-  email: 'contact@joel-systems.fr',
-  logo_url: null,
-  iban: 'FR76 1234 5678 9012 3456 7890 123',
-  bic: 'BNPAFRPP',
+  nom: 'SAS JOEL',
+  adresse: '45 Rue Boursault, 75017 PARIS',
+  siret: '99322187800016',
+  telephone: '01 41 69 10 08',
+  email: 'contact@monjoel.com',
+  logo_url: '/joel-logo-horizontal.png',
+  iban: '',
+  bic: '',
 };
 
 interface ConfigState {
   joelConfig: SocieteJoel;
+  configVersion: number;
   isLoading: boolean;
   error: string | null;
   
@@ -29,11 +33,11 @@ export const useConfigStore = create<ConfigState>()(
   persist(
     (set, get) => ({
       joelConfig: defaultJoelConfig,
+      configVersion: CONFIG_VERSION,
       isLoading: false,
       error: null,
       
       fetchConfig: async () => {
-        // Data is already loaded from localStorage via persist
         set({ isLoading: false });
       },
       
@@ -52,7 +56,27 @@ export const useConfigStore = create<ConfigState>()(
     }),
     {
       name: 'joel-config-storage',
-      partialize: (state) => ({ joelConfig: state.joelConfig }),
+      partialize: (state) => ({ joelConfig: state.joelConfig, configVersion: state.configVersion }),
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<ConfigState> | undefined;
+        // Si la version stockee est ancienne ou absente, on force les valeurs par defaut
+        if (!persisted || !persisted.configVersion || persisted.configVersion < CONFIG_VERSION) {
+          return {
+            ...currentState,
+            joelConfig: {
+              ...defaultJoelConfig,
+              // Conserver uniquement IBAN/BIC s'ils etaient renseignes
+              iban: persisted?.joelConfig?.iban || '',
+              bic: persisted?.joelConfig?.bic || '',
+            },
+            configVersion: CONFIG_VERSION,
+          };
+        }
+        return {
+          ...currentState,
+          ...persisted,
+        };
+      },
     }
   )
 );

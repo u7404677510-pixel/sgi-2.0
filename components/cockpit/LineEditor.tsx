@@ -55,7 +55,8 @@ export function LineEditor({
 
   const mainOeuvreLignes = lignes.filter(l => l.type === 'main_oeuvre');
   const materielLignes = lignes.filter(l => l.type === 'materiel');
-  const fraisLignes = lignes.filter(l => l.type === 'frais_relation');
+  // Filtrer les lignes affichables (sans les frais_relation qui sont gérés séparément)
+  const displayLignes = lignes.filter(l => l.type !== 'frais_relation');
 
   return (
     <GlassPanel className="p-6">
@@ -98,10 +99,10 @@ export function LineEditor({
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
       >
-        <SortableContext items={lignes.map(l => l.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={displayLignes.map(l => l.id)} strategy={verticalListSortingStrategy}>
           <div className="space-y-4">
             <AnimatePresence mode="popLayout">
-              {lignes.length === 0 ? (
+              {displayLignes.length === 0 ? (
                 <motion.div
                   className="py-12 text-center"
                   initial={{ opacity: 0 }}
@@ -110,7 +111,7 @@ export function LineEditor({
                   <p className="text-jarvis-cyan/50">Aucune ligne. Ajoutez des prestations ou du matériel.</p>
                 </motion.div>
               ) : (
-                lignes.map(ligne => (
+                displayLignes.map(ligne => (
                   <LineItem
                     key={ligne.id}
                     ligne={ligne}
@@ -125,13 +126,13 @@ export function LineEditor({
       </DndContext>
 
       {/* Summary by Type */}
-      {lignes.length > 0 && (
+      {displayLignes.length > 0 && (
         <motion.div
           className="mt-6 pt-6 border-t border-glass-border"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
         >
-          <div className="grid grid-cols-3 gap-4 text-sm">
+          <div className="grid grid-cols-2 gap-4 text-sm">
             <div className="px-4 py-3 bg-jarvis-orange/5 border border-jarvis-orange/20 rounded-lg">
               <p className="text-xs text-jarvis-orange/70 uppercase mb-1">Main d&apos;œuvre ({mainOeuvreLignes.length})</p>
               <p className="font-mono text-jarvis-orange">
@@ -142,12 +143,6 @@ export function LineEditor({
               <p className="text-xs text-jarvis-cyan/70 uppercase mb-1">Matériel ({materielLignes.length})</p>
               <p className="font-mono text-jarvis-cyan">
                 {materielLignes.reduce((sum, l) => sum + l.total_ttc, 0).toFixed(2)} € TTC
-              </p>
-            </div>
-            <div className="px-4 py-3 bg-jarvis-purple/5 border border-jarvis-purple/20 rounded-lg">
-              <p className="text-xs text-jarvis-purple/70 uppercase mb-1">Frais ({fraisLignes.length})</p>
-              <p className="font-mono text-jarvis-purple">
-                {fraisLignes.reduce((sum, l) => sum + l.total_ttc, 0).toFixed(2)} € TTC
               </p>
             </div>
           </div>

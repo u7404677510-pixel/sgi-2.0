@@ -87,13 +87,14 @@ export function ClientInfo({ client, onChange }: ClientInfoProps) {
             />
           </div>
           <div>
-            <label className="label-jarvis">Email</label>
+            <label className="label-jarvis">Email *</label>
             <input
               type="email"
               value={client.email || ''}
               onChange={e => handleChange('email', e.target.value)}
               className="input-jarvis"
               placeholder="client@email.com"
+              required
             />
           </div>
         </div>

@@ -2,21 +2,34 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Database, FileText, Trash2, Eye, Calendar, User, X, MapPin, Phone, Mail, Wrench, Package, Handshake, Sparkles, TrendingUp } from 'lucide-react';
+import { Database, FileText, Trash2, Eye, Calendar, User, X, MapPin, Phone, Mail, Wrench, Package, Handshake, Sparkles, TrendingUp, Pencil, Send, Loader2, Check, AlertCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useDevisStore } from '@/stores/devisStore';
 import { useArtisanStore } from '@/stores/artisanStore';
 import { useConfigStore } from '@/stores/configStore';
 import { GlassPanel, NeonText, HexButton } from '@/components/jarvis';
 import { PDFPreview } from '@/components/cockpit';
-import { Intervention, LigneFacturation, LINE_TYPE_LABELS } from '@/types';
+import { generateAllPDFs } from '@/components/pdf';
+import { Intervention, LigneFacturation, LINE_TYPE_LABELS, Artisan } from '@/types';
+import { devisGlobalEmail, factureArtisanEmail, factureMaterielEmail, factureFraisEmail } from '@/lib/emailTemplates';
 
 export default function DatabasePage() {
-  const { interventions, deleteIntervention } = useDevisStore();
+  const { interventions, deleteIntervention, loadDevis } = useDevisStore();
   const { getArtisanById } = useArtisanStore();
   const { joelConfig } = useConfigStore();
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [selectedIntervention, setSelectedIntervention] = useState<Intervention | null>(null);
   const [isPDFPreviewOpen, setIsPDFPreviewOpen] = useState(false);
+  
+  // Email sending states
+  const [sendingDevis, setSendingDevis] = useState(false);
+  const [sentDevis, setSentDevis] = useState(false);
+  const [sendingFactureArtisan, setSendingFactureArtisan] = useState(false);
+  const [sentFactureArtisan, setSentFactureArtisan] = useState(false);
+  const [sendingFactures, setSendingFactures] = useState(false);
+  const [sentFactures, setSentFactures] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -61,6 +74,193 @@ export default function DatabasePage() {
 
   const handleGeneratePDF = () => {
     setIsPDFPreviewOpen(true);
+  };
+
+  const handleEdit = async (intervention: Intervention) => {
+    await loadDevis(intervention.id);
+    router.push('/cockpit');
+  };
+
+  // Reset email states when modal changes
+  const handleOpenDetailWithReset = (intervention: Intervention) => {
+    setSentDevis(false);
+    setSentFactureArtisan(false);
+    setSentFactures(false);
+    setEmailError(null);
+    setSelectedIntervention(intervention);
+  };
+
+  const sendEmail = async (to: string, subject: string, html: string, attachments: { filename: string; content: string; contentType: string }[]) => {
+    const res = await fetch('/api/send-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, subject, html, attachments }),
+    });
+    if (!res.ok) {
+      const data = await res.json();
+      throw new Error(data.error || 'Erreur lors de l\'envoi');
+    }
+  };
+
+  const blobToBase64 = (blob: Blob): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = (reader.result as string).split(',')[1];
+        resolve(base64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  };
+
+  // Button 1: Send Devis Global to client
+  const handleSendDevisGlobal = async (intervention: Intervention, artisan: Artisan) => {
+    if (!intervention.client.email) {
+      setEmailError('Email du client manquant. Modifiez le devis pour ajouter l\'email.');
+      return;
+    }
+    setSendingDevis(true);
+    setEmailError(null);
+    try {
+      const pdfs = await generateAllPDFs({ intervention, artisan, joelInfo: joelConfig });
+      const devisPdf = pdfs.find(p => p.name.includes('Devis_Client'));
+      if (!devisPdf) throw new Error('PDF Devis Global non généré');
+      
+      const base64Content = await blobToBase64(devisPdf.blob);
+      const mainOeuvreTTC = intervention.lignes
+        .filter(l => l.type === 'main_oeuvre')
+        .reduce((sum, l) => sum + l.total_ttc, 0);
+      const materielTTC = intervention.lignes
+        .filter(l => l.type === 'materiel')
+        .reduce((sum, l) => sum + l.total_ttc, 0);
+      
+      const html = devisGlobalEmail({
+        clientNom: intervention.client.nom,
+        numeroDevis: intervention.numero_devis,
+        totalMainOeuvreTTC: mainOeuvreTTC,
+        totalMaterielTTC: materielTTC,
+        totalTTC: intervention.total_global_ttc,
+        lienPaiement: intervention.lien_paiement || undefined,
+      });
+      
+      await sendEmail(
+        intervention.client.email,
+        `Votre devis ${intervention.numero_devis} - SAS JOEL`,
+        html,
+        [{ filename: devisPdf.name, content: base64Content, contentType: 'application/pdf' }]
+      );
+      
+      setSentDevis(true);
+      setTimeout(() => setSentDevis(false), 5000);
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : 'Erreur lors de l\'envoi du devis');
+    } finally {
+      setSendingDevis(false);
+    }
+  };
+
+  // Button 2: Send Facture Artisan (main d'œuvre) + Facture Matériel to client
+  const handleSendFactureArtisan = async (intervention: Intervention, artisan: Artisan) => {
+    if (!intervention.client.email) {
+      setEmailError('Email du client manquant. Modifiez le devis pour ajouter l\'email.');
+      return;
+    }
+    setSendingFactureArtisan(true);
+    setEmailError(null);
+    try {
+      const pdfs = await generateAllPDFs({ intervention, artisan, joelInfo: joelConfig });
+      const baseNumber = intervention.numero_devis.replace('DEV-', '');
+      
+      const attachments: { filename: string; content: string; contentType: string }[] = [];
+      
+      // Facture Artisan (main d'œuvre)
+      const factureArt = pdfs.find(p => p.name.includes('Facture_Artisan'));
+      if (factureArt) {
+        const base64Art = await blobToBase64(factureArt.blob);
+        attachments.push({ filename: factureArt.name, content: base64Art, contentType: 'application/pdf' });
+      }
+      
+      // Facture Matériel
+      const factureMat = pdfs.find(p => p.name.includes('Facture_Materiel'));
+      if (factureMat) {
+        const base64Mat = await blobToBase64(factureMat.blob);
+        attachments.push({ filename: factureMat.name, content: base64Mat, contentType: 'application/pdf' });
+      }
+      
+      if (attachments.length === 0) {
+        throw new Error('Aucune facture générée (pas de lignes main d\'œuvre ni matériel ?)');
+      }
+      
+      const mainOeuvreTTC = intervention.lignes
+        .filter(l => l.type === 'main_oeuvre')
+        .reduce((sum, l) => sum + l.total_ttc, 0);
+      const materielTTC = intervention.lignes
+        .filter(l => l.type === 'materiel')
+        .reduce((sum, l) => sum + l.total_ttc, 0);
+      
+      const html = factureArtisanEmail({
+        clientNom: intervention.client.nom,
+        numeroFacture: `FAC-ART-${baseNumber}`,
+        artisanNom: artisan.nom_societe,
+        totalTTC: mainOeuvreTTC + materielTTC,
+      });
+      
+      await sendEmail(
+        intervention.client.email,
+        `Factures intervention ${baseNumber} - ${artisan.nom_societe} / SAS JOEL`,
+        html,
+        attachments
+      );
+      
+      setSentFactureArtisan(true);
+      setTimeout(() => setSentFactureArtisan(false), 5000);
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : 'Erreur lors de l\'envoi des factures');
+    } finally {
+      setSendingFactureArtisan(false);
+    }
+  };
+
+  // Button 3: Send Facture Commission (frais) to artisan only
+  const handleSendFacturesMatFrais = async (intervention: Intervention, artisan: Artisan) => {
+    if (!artisan.email) {
+      setEmailError('Email de l\'artisan manquant. Ajoutez l\'email dans la fiche artisan.');
+      return;
+    }
+    setSendingFactures(true);
+    setEmailError(null);
+    try {
+      const pdfs = await generateAllPDFs({ intervention, artisan, joelInfo: joelConfig });
+      const baseNumber = intervention.numero_devis.replace('DEV-', '');
+      
+      const factureFrais = pdfs.find(p => p.name.includes('Facture_Commission'));
+      if (!factureFrais) {
+        throw new Error('Aucune facture commission générée (commission à 0 ?)');
+      }
+      
+      const base64Frais = await blobToBase64(factureFrais.blob);
+      
+      const htmlFrais = factureFraisEmail({
+        artisanNom: artisan.nom_societe,
+        numeroFacture: `FAC-COM-${baseNumber}`,
+        commissionTTC: intervention.commission_ttc,
+      });
+      
+      await sendEmail(
+        artisan.email,
+        `Facture commission FAC-COM-${baseNumber} - SAS JOEL`,
+        htmlFrais,
+        [{ filename: factureFrais.name, content: base64Frais, contentType: 'application/pdf' }]
+      );
+      
+      setSentFactures(true);
+      setTimeout(() => setSentFactures(false), 5000);
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : 'Erreur lors de l\'envoi de la facture commission');
+    } finally {
+      setSendingFactures(false);
+    }
   };
 
   const getStatusConfig = (statut: string) => {
@@ -244,7 +444,7 @@ export default function DatabasePage() {
                       borderColor: 'rgba(0, 255, 136, 0.4)',
                       boxShadow: '0 0 30px rgba(0, 255, 136, 0.1)',
                     }}
-                    onClick={() => handleOpenDetail(intervention)}
+                    onClick={() => handleOpenDetailWithReset(intervention)}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                       {/* Left - Main Info */}
@@ -310,7 +510,7 @@ export default function DatabasePage() {
                           <motion.button
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleOpenDetail(intervention);
+                              handleOpenDetailWithReset(intervention);
                             }}
                             className="p-2.5 rounded-xl transition-colors"
                             style={{
@@ -323,6 +523,23 @@ export default function DatabasePage() {
                             title="Voir les détails"
                           >
                             <Eye size={18} />
+                          </motion.button>
+                          <motion.button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleEdit(intervention);
+                            }}
+                            className="p-2.5 rounded-xl transition-colors"
+                            style={{
+                              backgroundColor: 'rgba(255, 140, 0, 0.08)',
+                              border: '1px solid rgba(255, 140, 0, 0.2)',
+                              color: '#FF8C00',
+                            }}
+                            whileHover={{ scale: 1.05, backgroundColor: 'rgba(255, 140, 0, 0.15)' }}
+                            whileTap={{ scale: 0.95 }}
+                            title="Modifier"
+                          >
+                            <Pencil size={18} />
                           </motion.button>
                           <motion.button
                             onClick={(e) => {
@@ -668,24 +885,190 @@ export default function DatabasePage() {
                     </div>
 
                     {/* Actions */}
-                    <div className="flex gap-4">
+                    <div className="flex gap-3">
                       <HexButton
                         onClick={handleGeneratePDF}
                         className="flex-1"
                         hexShape={false}
                         disabled={!selectedArtisan}
                       >
-                        Générer les 4 PDFs
+                        Générer PDFs
+                      </HexButton>
+                      <HexButton
+                        variant="secondary"
+                        onClick={() => handleEdit(selectedIntervention)}
+                        className="flex-1"
+                        hexShape={false}
+                        style={{ 
+                          backgroundColor: 'rgba(255, 140, 0, 0.1)',
+                          borderColor: 'rgba(255, 140, 0, 0.3)',
+                          color: '#FF8C00'
+                        }}
+                      >
+                        Modifier
                       </HexButton>
                       <HexButton
                         variant="secondary"
                         onClick={handleCloseDetail}
-                        className="flex-1"
                         hexShape={false}
                       >
                         Fermer
                       </HexButton>
                     </div>
+
+                    {/* Email Error */}
+                    <AnimatePresence>
+                      {emailError && (
+                        <motion.div
+                          className="flex items-center gap-3 p-4 rounded-xl"
+                          style={{
+                            backgroundColor: 'rgba(255, 0, 64, 0.08)',
+                            border: '1px solid rgba(255, 0, 64, 0.2)',
+                          }}
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -10 }}
+                        >
+                          <AlertCircle size={18} style={{ color: '#FF0040', flexShrink: 0 }} />
+                          <p className="text-sm" style={{ color: '#FF0040' }}>{emailError}</p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {/* Email Actions */}
+                    {selectedArtisan && (
+                      <div 
+                        className="p-5 rounded-xl space-y-3"
+                        style={{
+                          backgroundColor: 'rgba(167, 139, 250, 0.03)',
+                          border: '1px solid rgba(167, 139, 250, 0.12)',
+                        }}
+                      >
+                        <div className="flex items-center gap-2 mb-4">
+                          <Mail size={16} style={{ color: 'rgba(167, 139, 250, 0.6)' }} />
+                          <h3 
+                            className="font-display text-xs uppercase"
+                            style={{ color: 'rgba(167, 139, 250, 0.6)', letterSpacing: '0.15em' }}
+                          >
+                            Envoi par email
+                          </h3>
+                          <span className="text-[10px] ml-auto" style={{ color: 'rgba(0, 255, 255, 0.4)' }}>
+                            via payment@monjoel.com
+                          </span>
+                        </div>
+
+                        {/* Button 1: Envoyer Devis Global */}
+                        <motion.button
+                          onClick={() => handleSendDevisGlobal(selectedIntervention, selectedArtisan)}
+                          disabled={sendingDevis || sentDevis}
+                          className="w-full flex items-center gap-3 p-3.5 rounded-xl transition-all disabled:opacity-60"
+                          style={{
+                            backgroundColor: sentDevis ? 'rgba(0, 255, 136, 0.08)' : 'rgba(0, 255, 255, 0.05)',
+                            border: sentDevis ? '1px solid rgba(0, 255, 136, 0.25)' : '1px solid rgba(0, 255, 255, 0.15)',
+                          }}
+                          whileHover={!sendingDevis && !sentDevis ? { backgroundColor: 'rgba(0, 255, 255, 0.1)' } : {}}
+                          whileTap={!sendingDevis && !sentDevis ? { scale: 0.98 } : {}}
+                        >
+                          <div 
+                            className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                            style={{
+                              backgroundColor: sentDevis ? 'rgba(0, 255, 136, 0.15)' : 'rgba(0, 255, 255, 0.1)',
+                              border: sentDevis ? '1px solid rgba(0, 255, 136, 0.3)' : '1px solid rgba(0, 255, 255, 0.2)',
+                            }}
+                          >
+                            {sendingDevis ? (
+                              <Loader2 size={16} className="animate-spin" style={{ color: '#00FFFF' }} />
+                            ) : sentDevis ? (
+                              <Check size={16} style={{ color: '#00FF88' }} />
+                            ) : (
+                              <Send size={16} style={{ color: '#00FFFF' }} />
+                            )}
+                          </div>
+                          <div className="text-left flex-1">
+                            <p className="text-sm font-medium" style={{ color: sentDevis ? '#00FF88' : '#00FFFF' }}>
+                              {sendingDevis ? 'Envoi en cours...' : sentDevis ? 'Devis envoyé !' : 'Envoyer Devis Global'}
+                            </p>
+                            <p className="text-[11px]" style={{ color: 'rgba(0, 255, 255, 0.4)' }}>
+                              PDF + lien paiement → {selectedIntervention.client.email || 'email manquant'}
+                            </p>
+                          </div>
+                        </motion.button>
+
+                        {/* Button 2: Envoyer Facture Artisan */}
+                        <motion.button
+                          onClick={() => handleSendFactureArtisan(selectedIntervention, selectedArtisan)}
+                          disabled={sendingFactureArtisan || sentFactureArtisan}
+                          className="w-full flex items-center gap-3 p-3.5 rounded-xl transition-all disabled:opacity-60"
+                          style={{
+                            backgroundColor: sentFactureArtisan ? 'rgba(0, 255, 136, 0.08)' : 'rgba(255, 140, 0, 0.05)',
+                            border: sentFactureArtisan ? '1px solid rgba(0, 255, 136, 0.25)' : '1px solid rgba(255, 140, 0, 0.15)',
+                          }}
+                          whileHover={!sendingFactureArtisan && !sentFactureArtisan ? { backgroundColor: 'rgba(255, 140, 0, 0.1)' } : {}}
+                          whileTap={!sendingFactureArtisan && !sentFactureArtisan ? { scale: 0.98 } : {}}
+                        >
+                          <div 
+                            className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                            style={{
+                              backgroundColor: sentFactureArtisan ? 'rgba(0, 255, 136, 0.15)' : 'rgba(255, 140, 0, 0.1)',
+                              border: sentFactureArtisan ? '1px solid rgba(0, 255, 136, 0.3)' : '1px solid rgba(255, 140, 0, 0.2)',
+                            }}
+                          >
+                            {sendingFactureArtisan ? (
+                              <Loader2 size={16} className="animate-spin" style={{ color: '#FF8C00' }} />
+                            ) : sentFactureArtisan ? (
+                              <Check size={16} style={{ color: '#00FF88' }} />
+                            ) : (
+                              <Send size={16} style={{ color: '#FF8C00' }} />
+                            )}
+                          </div>
+                          <div className="text-left flex-1">
+                            <p className="text-sm font-medium" style={{ color: sentFactureArtisan ? '#00FF88' : '#FF8C00' }}>
+                              {sendingFactureArtisan ? 'Envoi en cours...' : sentFactureArtisan ? 'Factures envoyées !' : 'Envoyer Factures au Client'}
+                            </p>
+                            <p className="text-[11px]" style={{ color: 'rgba(0, 255, 255, 0.4)' }}>
+                              Facture artisan + matériel → {selectedIntervention.client.email || 'email manquant'}
+                            </p>
+                          </div>
+                        </motion.button>
+
+                        {/* Button 3: Envoyer Facture Commission à l'artisan */}
+                        <motion.button
+                          onClick={() => handleSendFacturesMatFrais(selectedIntervention, selectedArtisan)}
+                          disabled={sendingFactures || sentFactures}
+                          className="w-full flex items-center gap-3 p-3.5 rounded-xl transition-all disabled:opacity-60"
+                          style={{
+                            backgroundColor: sentFactures ? 'rgba(0, 255, 136, 0.08)' : 'rgba(167, 139, 250, 0.05)',
+                            border: sentFactures ? '1px solid rgba(0, 255, 136, 0.25)' : '1px solid rgba(167, 139, 250, 0.15)',
+                          }}
+                          whileHover={!sendingFactures && !sentFactures ? { backgroundColor: 'rgba(167, 139, 250, 0.1)' } : {}}
+                          whileTap={!sendingFactures && !sentFactures ? { scale: 0.98 } : {}}
+                        >
+                          <div 
+                            className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                            style={{
+                              backgroundColor: sentFactures ? 'rgba(0, 255, 136, 0.15)' : 'rgba(167, 139, 250, 0.1)',
+                              border: sentFactures ? '1px solid rgba(0, 255, 136, 0.3)' : '1px solid rgba(167, 139, 250, 0.2)',
+                            }}
+                          >
+                            {sendingFactures ? (
+                              <Loader2 size={16} className="animate-spin" style={{ color: '#A78BFA' }} />
+                            ) : sentFactures ? (
+                              <Check size={16} style={{ color: '#00FF88' }} />
+                            ) : (
+                              <Send size={16} style={{ color: '#A78BFA' }} />
+                            )}
+                          </div>
+                          <div className="text-left flex-1">
+                            <p className="text-sm font-medium" style={{ color: sentFactures ? '#00FF88' : '#A78BFA' }}>
+                              {sendingFactures ? 'Envoi en cours...' : sentFactures ? 'Facture envoyée !' : 'Envoyer Facture Commission'}
+                            </p>
+                            <p className="text-[11px]" style={{ color: 'rgba(0, 255, 255, 0.4)' }}>
+                              Facture frais/commission → {selectedArtisan.email || 'email artisan manquant'}
+                            </p>
+                          </div>
+                        </motion.button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>

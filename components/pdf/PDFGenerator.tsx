@@ -61,15 +61,15 @@ export async function generateAllPDFs({ intervention, artisan, joelInfo }: Gener
     });
   }
   
-  // 4. Facture Frais (Joel -> Artisan : commission 30% sur main d'oeuvre)
-  const hasFrais = intervention.lignes.some(l => l.type === 'frais_relation');
-  if (hasFrais) {
+  // 4. Facture Commission (Joel -> Artisan : commission sur intervention)
+  const hasCommission = (intervention.commission_ht || 0) > 0;
+  if (hasCommission) {
     const factureFraisBlob = await pdf(
       <FactureFrais 
         intervention={intervention} 
         joelInfo={joelInfo}
         artisan={artisan}
-        factureNumber={`FAC-FRA-${baseNumber}`}
+        factureNumber={`FAC-COM-${baseNumber}`}
       />
     ).toBlob();
     pdfs.push({

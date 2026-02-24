@@ -2,7 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { GripVertical, Trash2, Wrench, Package, Handshake } from 'lucide-react';
-import { LigneFacturation, LineType, LINE_TYPE_LABELS, TVA_RATES } from '@/types';
+import { LigneFacturation, LineType, LINE_TYPE_LABELS } from '@/types';
 import { IconButton } from '@/components/jarvis';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -95,7 +95,7 @@ export function LineItem({ ligne, onChange, onDelete, isDragging }: LineItemProp
           />
 
           {/* Quantity, Price, TVA */}
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-5 gap-3">
             <div>
               <label className="text-xs text-jarvis-cyan/40 uppercase">Qté</label>
               <input
@@ -109,7 +109,7 @@ export function LineItem({ ligne, onChange, onDelete, isDragging }: LineItemProp
               />
             </div>
             <div>
-              <label className="text-xs text-jarvis-cyan/40 uppercase">Prix U. (€)</label>
+              <label className="text-xs text-jarvis-cyan/40 uppercase">Prix TTC (€)</label>
               <input
                 type="number"
                 min="0"
@@ -121,17 +121,16 @@ export function LineItem({ ligne, onChange, onDelete, isDragging }: LineItemProp
               />
             </div>
             <div>
-              <label className="text-xs text-jarvis-cyan/40 uppercase">TVA (%)</label>
-              <select
-                value={ligne.tva}
-                onChange={e => onChange({ tva: parseFloat(e.target.value) })}
-                className={`input-jarvis text-sm ${!isEditable ? 'opacity-70 cursor-not-allowed' : ''}`}
-                disabled={!isEditable}
-              >
-                {TVA_RATES.map(rate => (
-                  <option key={rate} value={rate}>{rate}%</option>
-                ))}
-              </select>
+              <label className="text-xs text-jarvis-cyan/40 uppercase">TVA</label>
+              <div className="input-jarvis text-sm text-center font-mono bg-jarvis-bg/30">
+                20%
+              </div>
+            </div>
+            <div>
+              <label className="text-xs text-jarvis-cyan/40 uppercase">Total HT</label>
+              <div className="input-jarvis text-sm text-right font-mono bg-jarvis-bg/30">
+                {ligne.total_ht.toFixed(2)} €
+              </div>
             </div>
             <div>
               <label className="text-xs text-jarvis-cyan/40 uppercase">Total TTC</label>
@@ -140,13 +139,6 @@ export function LineItem({ ligne, onChange, onDelete, isDragging }: LineItemProp
               </div>
             </div>
           </div>
-          
-          {/* Info for auto-calculated frais */}
-          {ligne.type === 'frais_relation' && (
-            <p className="text-xs text-jarvis-purple/60 mt-2 italic">
-              Calculé automatiquement : 30% du total main d&apos;œuvre HT
-            </p>
-          )}
         </div>
 
         {/* Delete Button */}

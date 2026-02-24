@@ -246,7 +246,7 @@ export default function HomePage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/joel-logo.png"
-                alt="Joel Systems"
+                alt="SAS JOEL"
                 width={80}
                 height={80}
                 className="w-20 h-20 object-contain relative"
@@ -295,7 +295,7 @@ export default function HomePage() {
                 textShadow: '0 0 30px rgba(196, 181, 253, 0.5), 0 0 60px rgba(196, 181, 253, 0.3)'
               }}
             >
-              SGI 2.0
+              SGI 2.1.0
             </span>
           </motion.h1>
           
@@ -479,7 +479,7 @@ export default function HomePage() {
               className="text-[10px] font-mono tracking-wider"
               style={{ color: 'rgba(167, 139, 250, 0.5)' }}
             >
-              Joel Systems
+              SAS JOEL
             </span>
           </div>
         </div>

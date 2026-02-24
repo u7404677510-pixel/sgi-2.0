@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, AlertTriangle, Check, Zap, Sparkles } from 'lucide-react';
+import { FileText, AlertTriangle, Check, Zap, Sparkles, Link } from 'lucide-react';
 import { useDevisStore } from '@/stores/devisStore';
 import { useArtisanStore, useArtisanHydration } from '@/stores/artisanStore';
 import { useConfigStore } from '@/stores/configStore';
@@ -18,6 +18,8 @@ export default function CockpitPage() {
     initNewDevis,
     setArtisan,
     setClient,
+    setCommission,
+    setLienPaiement,
     addLigne,
     updateLigne,
     removeLigne,
@@ -81,6 +83,8 @@ export default function CockpitPage() {
     reorderLignes(lignes);
   };
 
+  const isEditMode = Boolean(currentDevis?.id);
+
   const handleSave = async () => {
     setIsSaving(true);
     setSaveSuccess(false);
@@ -90,10 +94,18 @@ export default function CockpitPage() {
       setSaveSuccess(true);
       setTimeout(() => {
         setSaveSuccess(false);
-        initNewDevis();
-        selectArtisan(null);
+        // Ne pas réinitialiser si c'est une modification
+        if (!isEditMode) {
+          initNewDevis();
+          selectArtisan(null);
+        }
       }, 2000);
     }
+  };
+
+  const handleNewDevis = () => {
+    initNewDevis();
+    selectArtisan(null);
   };
 
   const handleGeneratePDF = () => {
@@ -121,6 +133,9 @@ export default function CockpitPage() {
       artisan_id: currentDevis.artisan_id || '',
       client: currentDevis.client!,
       lignes: currentDevis.lignes || [],
+      lien_paiement: currentDevis.lien_paiement || '',
+      commission_ht: totals.commission_ht,
+      commission_ttc: totals.commission_ttc,
       total_main_oeuvre_ht: totals.total_main_oeuvre_ht,
       total_materiel_ht: totals.total_materiel_ht,
       total_frais_ht: totals.total_frais_ht,
@@ -191,8 +206,8 @@ export default function CockpitPage() {
                 <Sparkles size={16} style={{ color: 'rgba(255, 140, 0, 0.5)' }} />
               </motion.div>
             </div>
-            <p style={{ color: 'rgba(0, 255, 255, 0.5)', fontSize: '13px' }}>
-              Interface de création de devis
+            <p style={{ color: isEditMode ? '#FF8C00' : 'rgba(0, 255, 255, 0.5)', fontSize: '13px' }}>
+              {isEditMode ? 'Modification du devis' : 'Interface de création de devis'}
             </p>
           </div>
         </div>
@@ -350,9 +365,47 @@ export default function CockpitPage() {
             transition={{ delay: 0.2 }}
           >
             <ClientInfo
-              client={currentDevis.client || { nom: '', adresse: '', code_postal: '', ville: '' }}
+              client={currentDevis.client || { nom: '', adresse: '', code_postal: '', ville: '', email: '' }}
               onChange={handleClientChange}
             />
+          </motion.div>
+
+          {/* Lien de paiement */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+          >
+            <GlassPanel className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-lg flex items-center justify-center"
+                  style={{
+                    backgroundColor: 'rgba(167, 139, 250, 0.1)',
+                    border: '1px solid rgba(167, 139, 250, 0.3)',
+                  }}
+                >
+                  <Link style={{ color: '#A78BFA' }} size={18} />
+                </div>
+                <div>
+                  <h3 className="font-display text-sm uppercase"
+                    style={{ color: '#A78BFA', letterSpacing: '0.15em' }}
+                  >
+                    Lien de paiement
+                  </h3>
+                  <p style={{ color: 'rgba(167, 139, 250, 0.4)', fontSize: '12px' }}>
+                    Inclus dans le mail du devis envoyé au client
+                  </p>
+                </div>
+              </div>
+              <input
+                type="url"
+                value={currentDevis.lien_paiement || ''}
+                onChange={e => setLienPaiement(e.target.value)}
+                className="input-jarvis"
+                placeholder="https://pay.example.com/..."
+                style={{ borderColor: 'rgba(167, 139, 250, 0.2)' }}
+              />
+            </GlassPanel>
           </motion.div>
 
           {/* Line Editor */}
@@ -382,8 +435,11 @@ export default function CockpitPage() {
             totals={totals}
             onGeneratePDF={handleGeneratePDF}
             onSave={handleSave}
+            onCommissionChange={setCommission}
+            onNewDevis={handleNewDevis}
             isValid={isValid}
             isSaving={isSaving}
+            isEdit={isEditMode}
           />
         </motion.div>
       </div>

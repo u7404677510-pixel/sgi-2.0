@@ -2,7 +2,7 @@
 
 import { Document, Page, Text, View, Image } from '@react-pdf/renderer';
 import { pdfStyles as styles } from '../styles';
-import { Intervention, SocieteJoel, Artisan, LigneFacturation } from '@/types';
+import { Intervention, SocieteJoel, Artisan } from '@/types';
 
 interface FactureFraisProps {
   intervention: Intervention;
@@ -24,10 +24,9 @@ export function FactureFrais({ intervention, joelInfo, artisan, factureNumber }:
     return amount.toFixed(2) + ' €';
   };
 
-  // Filter only frais_relation lines
-  const fraisLignes = intervention.lignes.filter(l => l.type === 'frais_relation');
-  const totalHT = fraisLignes.reduce((sum, l) => sum + l.total_ht, 0);
-  const totalTTC = fraisLignes.reduce((sum, l) => sum + l.total_ttc, 0);
+  // Utiliser les champs commission de l'intervention
+  const commissionHT = intervention.commission_ht || 0;
+  const commissionTTC = intervention.commission_ttc || 0;
 
   const purpleStyles = {
     header: {
@@ -55,11 +54,18 @@ export function FactureFrais({ intervention, joelInfo, artisan, factureNumber }:
     },
   };
 
-  const getRowStyle = (index: number) => {
-    return index % 2 === 1 
-      ? { ...styles.tableRow, ...styles.tableRowAlt }
-      : styles.tableRow;
-  };
+  // Ne pas générer si pas de commission
+  if (commissionHT <= 0) {
+    return (
+      <Document>
+        <Page size="A4" style={styles.page}>
+          <View style={{ padding: 50, textAlign: 'center' }}>
+            <Text>Aucune commission définie pour cette intervention.</Text>
+          </View>
+        </Page>
+      </Document>
+    );
+  }
 
   return (
     <Document>
@@ -78,7 +84,7 @@ export function FactureFrais({ intervention, joelInfo, artisan, factureNumber }:
           </View>
           <View style={styles.headerRight}>
             <View style={styles.docInfo}>
-              <Text style={purpleStyles.docTitle}>FACTURE FRAIS</Text>
+              <Text style={purpleStyles.docTitle}>FACTURE COMMISSION</Text>
               <Text style={purpleStyles.docNumber}>{factureNumber}</Text>
               <Text style={styles.docDate}>Date: {formatDate(new Date().toISOString())}</Text>
               <Text style={styles.docDate}>Ref. Devis: {intervention.numero_devis}</Text>
@@ -107,7 +113,7 @@ export function FactureFrais({ intervention, joelInfo, artisan, factureNumber }:
             Commission - Frais de mise en relation
           </Text>
           <Text style={{ fontSize: 9, color: '#666', marginTop: 5 }}>
-            Commission de 30% sur la main d oeuvre pour la mise en relation avec le client.
+            Commission sur intervention pour la mise en relation avec le client.
           </Text>
           <Text style={{ fontSize: 9, color: '#666', marginTop: 3 }}>
             Ref. Intervention: {intervention.numero_devis} - Client: {intervention.client.nom}
@@ -126,28 +132,26 @@ export function FactureFrais({ intervention, joelInfo, artisan, factureNumber }:
             <Text style={styles.colTotalTTC}>Total TTC</Text>
           </View>
 
-          {/* Rows */}
-          {fraisLignes.map((ligne: LigneFacturation, index: number) => (
-            <View key={ligne.id} style={getRowStyle(index)}>
-              <Text style={styles.colDescription}>{ligne.description}</Text>
-              <Text style={styles.colQuantity}>{ligne.quantite}</Text>
-              <Text style={styles.colPrice}>{formatCurrency(ligne.prix_unitaire)}</Text>
-              <Text style={styles.colTVA}>{ligne.tva}%</Text>
-              <Text style={styles.colTotalHT}>{formatCurrency(ligne.total_ht)}</Text>
-              <Text style={styles.colTotalTTC}>{formatCurrency(ligne.total_ttc)}</Text>
-            </View>
-          ))}
+          {/* Single Row for Commission */}
+          <View style={styles.tableRow}>
+            <Text style={styles.colDescription}>Commission mise en relation</Text>
+            <Text style={styles.colQuantity}>1</Text>
+            <Text style={styles.colPrice}>{formatCurrency(commissionHT)}</Text>
+            <Text style={styles.colTVA}>20%</Text>
+            <Text style={styles.colTotalHT}>{formatCurrency(commissionHT)}</Text>
+            <Text style={styles.colTotalTTC}>{formatCurrency(commissionTTC)}</Text>
+          </View>
         </View>
 
         {/* Totals */}
         <View style={styles.totalsSection}>
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total HT</Text>
-            <Text style={styles.totalValue}>{formatCurrency(totalHT)}</Text>
+            <Text style={styles.totalValue}>{formatCurrency(commissionHT)}</Text>
           </View>
           <View style={purpleStyles.grandTotal}>
             <Text style={styles.grandTotalLabel}>TOTAL TTC</Text>
-            <Text style={styles.grandTotalValue}>{formatCurrency(totalTTC)}</Text>
+            <Text style={styles.grandTotalValue}>{formatCurrency(commissionTTC)}</Text>
           </View>
         </View>
 

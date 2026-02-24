@@ -40,6 +40,8 @@ interface DevisState {
   initNewDevis: () => void;
   setArtisan: (artisanId: string) => void;
   setClient: (client: Client) => void;
+  setCommission: (amount: number) => void;
+  setLienPaiement: (url: string) => void;
   addLigne: (type: LineType, description?: string) => void;
   updateLigne: (id: string, updates: Partial<LigneFacturation>) => void;
   removeLigne: (id: string) => void;
@@ -54,66 +56,8 @@ interface DevisState {
   deleteIntervention: (id: string) => Promise<boolean>;
   
   // Computed
-  getTotals: () => ReturnType<typeof calculateInterventionTotals>;
+  getTotals: () => ReturnType<typeof calculateInterventionTotals> & { commission_ht: number; commission_ttc: number };
 }
-
-const FRAIS_RELATION_PERCENTAGE = 0.30; // 30% de la main d'oeuvre
-
-// Calcule les frais de mise en relation à partir des lignes main d'oeuvre
-const calculateFraisRelation = (lignes: LigneFacturation[]): number => {
-  const totalMainOeuvre = lignes
-    .filter(l => l.type === 'main_oeuvre')
-    .reduce((sum, l) => sum + (l.total_ht || 0), 0);
-  
-  return Math.round(totalMainOeuvre * FRAIS_RELATION_PERCENTAGE * 100) / 100;
-};
-
-// Met à jour la ligne frais_relation avec le nouveau montant
-const updateFraisRelationLine = (lignes: LigneFacturation[]): LigneFacturation[] => {
-  const fraisAmount = calculateFraisRelation(lignes);
-  
-  // Cherche la ligne frais_relation existante
-  const existingFraisIndex = lignes.findIndex(l => l.type === 'frais_relation');
-  
-  if (existingFraisIndex >= 0) {
-    // Met à jour la ligne existante
-    const updatedFrais: LigneFacturation = {
-      ...lignes[existingFraisIndex],
-      prix_unitaire: fraisAmount,
-      quantite: 1,
-      ...calculateLineTotals({
-        type: 'frais_relation',
-        description: 'Frais de mise en relation (30% main d\'œuvre)',
-        quantite: 1,
-        prix_unitaire: fraisAmount,
-        tva: 20
-      })
-    };
-    
-    const newLignes = [...lignes];
-    newLignes[existingFraisIndex] = updatedFrais;
-    return newLignes;
-  } else {
-    // Crée une nouvelle ligne frais_relation
-    const fraisLigne: LigneFacturation = {
-      id: uuidv4(),
-      type: 'frais_relation',
-      description: 'Frais de mise en relation (30% main d\'œuvre)',
-      quantite: 1,
-      prix_unitaire: fraisAmount,
-      tva: 20,
-      ...calculateLineTotals({
-        type: 'frais_relation',
-        description: 'Frais de mise en relation (30% main d\'œuvre)',
-        quantite: 1,
-        prix_unitaire: fraisAmount,
-        tva: 20
-      })
-    };
-    
-    return [...lignes, fraisLigne];
-  }
-};
 
 export const useDevisStore = create<DevisState>()((set, get) => ({
   currentDevis: null,
@@ -123,31 +67,23 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
   _hasHydrated: false,
   
   initNewDevis: () => {
-    // Commence avec une ligne frais_relation à 0 (sera mise à jour quand on ajoute de la main d'oeuvre)
-    const fraisLigne: LigneFacturation = {
-      id: uuidv4(),
-      type: 'frais_relation',
-      description: 'Frais de mise en relation (30% main d\'œuvre)',
-      quantite: 1,
-      prix_unitaire: 0,
-      tva: 20,
-      total_ht: 0,
-      total_ttc: 0
-    };
-    
     set({
       currentDevis: {
         numero_devis: generateDevisNumber(),
         date_creation: new Date().toISOString(),
-        lignes: [fraisLigne],
+        lignes: [],
         client: {
           nom: '',
           adresse: '',
           code_postal: '',
-          ville: ''
+          ville: '',
+          email: ''
         },
+        lien_paiement: '',
+        commission_ht: 0,
+        commission_ttc: 0,
         statut: 'brouillon',
-        ...calculateInterventionTotals([fraisLigne])
+        ...calculateInterventionTotals([])
       }
     });
   },
@@ -168,8 +104,33 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
     }));
   },
   
+  setCommission: (amountTTC: number) => {
+    // La commission est saisie en TTC, on calcule le HT
+    const commission_ttc = amountTTC;
+    const commission_ht = Math.round((amountTTC / 1.20) * 100) / 100; // TVA 20%
+    
+    set(state => ({
+      currentDevis: state.currentDevis 
+        ? { 
+            ...state.currentDevis, 
+            commission_ht,
+            commission_ttc,
+            total_frais_ht: commission_ht,
+          }
+        : null
+    }));
+  },
+  
+  setLienPaiement: (url: string) => {
+    set(state => ({
+      currentDevis: state.currentDevis 
+        ? { ...state.currentDevis, lien_paiement: url }
+        : null
+    }));
+  },
+  
   addLigne: (type: LineType, description?: string) => {
-    // Ne pas permettre l'ajout manuel de frais_relation
+    // Ne pas permettre l'ajout de frais_relation (commission gérée séparément)
     if (type === 'frais_relation') return;
     
     const newLigne: Omit<LigneFacturation, 'id' | 'total_ht' | 'total_ttc'> = {
@@ -189,12 +150,7 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
     set(state => {
       if (!state.currentDevis) return state;
       
-      let newLignes = [...(state.currentDevis.lignes || []), ligne];
-      
-      // Recalculer les frais de mise en relation si on ajoute de la main d'oeuvre
-      if (type === 'main_oeuvre') {
-        newLignes = updateFraisRelationLine(newLignes);
-      }
+      const newLignes = [...(state.currentDevis.lignes || []), ligne];
       
       return {
         currentDevis: {
@@ -210,13 +166,7 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
     set(state => {
       if (!state.currentDevis?.lignes) return state;
       
-      // Trouver la ligne à mettre à jour
-      const ligneToUpdate = state.currentDevis.lignes.find(l => l.id === id);
-      
-      // Ne pas permettre la modification manuelle des frais_relation
-      if (ligneToUpdate?.type === 'frais_relation') return state;
-      
-      let newLignes = state.currentDevis.lignes.map(ligne => {
+      const newLignes = state.currentDevis.lignes.map(ligne => {
         if (ligne.id !== id) return ligne;
         
         const updated = { ...ligne, ...updates };
@@ -227,11 +177,6 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
         }
         return updated;
       });
-      
-      // Recalculer les frais de mise en relation si on modifie une ligne main_oeuvre
-      if (ligneToUpdate?.type === 'main_oeuvre') {
-        newLignes = updateFraisRelationLine(newLignes);
-      }
       
       return {
         currentDevis: {
@@ -247,18 +192,7 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
     set(state => {
       if (!state.currentDevis?.lignes) return state;
       
-      // Trouver la ligne à supprimer
-      const ligneToRemove = state.currentDevis.lignes.find(l => l.id === id);
-      
-      // Ne pas permettre la suppression des frais_relation
-      if (ligneToRemove?.type === 'frais_relation') return state;
-      
-      let newLignes = state.currentDevis.lignes.filter(l => l.id !== id);
-      
-      // Recalculer les frais de mise en relation si on supprime une ligne main_oeuvre
-      if (ligneToRemove?.type === 'main_oeuvre') {
-        newLignes = updateFraisRelationLine(newLignes);
-      }
+      const newLignes = state.currentDevis.lignes.filter(l => l.id !== id);
       
       return {
         currentDevis: {
@@ -279,7 +213,7 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
   },
   
   saveDevis: async () => {
-    const { currentDevis, interventions } = get();
+    const { currentDevis } = get();
     if (!currentDevis || !currentDevis.artisan_id || !currentDevis.client) {
       set({ error: 'Données du devis incomplètes' });
       return null;
@@ -296,6 +230,7 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
         const updateData = {
           ...currentDevis,
           ...totals,
+          total_frais_ht: currentDevis.commission_ht || 0,
           updated_at: new Date().toISOString(),
         };
         await updateDoc(docRef, updateData);
@@ -310,7 +245,11 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
           artisan_id: currentDevis.artisan_id,
           client: currentDevis.client,
           lignes: currentDevis.lignes || [],
+          lien_paiement: currentDevis.lien_paiement || '',
+          commission_ht: currentDevis.commission_ht || 0,
+          commission_ttc: currentDevis.commission_ttc || 0,
           ...totals,
+          total_frais_ht: currentDevis.commission_ht || 0,
           statut: 'brouillon',
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -422,9 +361,17 @@ export const useDevisStore = create<DevisState>()((set, get) => ({
         total_materiel_ht: 0,
         total_frais_ht: 0,
         total_global_ht: 0,
-        total_global_ttc: 0
+        total_global_ttc: 0,
+        commission_ht: 0,
+        commission_ttc: 0
       };
     }
-    return calculateInterventionTotals(currentDevis.lignes);
+    const totals = calculateInterventionTotals(currentDevis.lignes);
+    return {
+      ...totals,
+      total_frais_ht: currentDevis.commission_ht || 0,
+      commission_ht: currentDevis.commission_ht || 0,
+      commission_ttc: currentDevis.commission_ttc || 0
+    };
   }
 }));
