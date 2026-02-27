@@ -1,8 +1,31 @@
 // === ARTISAN ===
+export type Metier = 'plombier' | 'electricien' | 'serrurier' | 'chauffagiste' | 'peintre' | 'maconnerie' | 'autre';
+
+export const METIER_LABELS: Record<Metier, string> = {
+  plombier: 'Plombier',
+  electricien: 'Électricien',
+  serrurier: 'Serrurier',
+  chauffagiste: 'Chauffagiste',
+  peintre: 'Peintre',
+  maconnerie: 'Maçonnerie',
+  autre: 'Autre',
+};
+
+export const METIER_COLORS: Record<Metier, string> = {
+  plombier: '#00BFFF',
+  electricien: '#FFD700',
+  serrurier: '#FF6B00',
+  chauffagiste: '#FF4444',
+  peintre: '#A78BFA',
+  maconnerie: '#00FF88',
+  autre: '#888888',
+};
+
 export interface Artisan {
   id: string;
   nom_societe: string;
   nom_artisan: string;
+  metier: Metier;
   adresse: string;
   code_postal: string;
   ville: string;

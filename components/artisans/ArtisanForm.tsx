@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Upload, Loader2 } from 'lucide-react';
-import { Artisan, ArtisanFormData } from '@/types';
+import { Artisan, ArtisanFormData, Metier, METIER_LABELS } from '@/types';
 import { HexButton, GlassPanel } from '@/components/jarvis';
 import { uploadLogoLocal } from '@/lib/storage';
 
@@ -17,6 +17,7 @@ interface ArtisanFormProps {
 const initialFormData: ArtisanFormData = {
   nom_societe: '',
   nom_artisan: '',
+  metier: 'autre',
   adresse: '',
   code_postal: '',
   ville: '',
@@ -38,6 +39,7 @@ export function ArtisanForm({ isOpen, onClose, onSubmit, editingArtisan }: Artis
       setFormData({
         nom_societe: editingArtisan.nom_societe,
         nom_artisan: editingArtisan.nom_artisan,
+        metier: editingArtisan.metier || 'autre',
         adresse: editingArtisan.adresse,
         code_postal: editingArtisan.code_postal,
         ville: editingArtisan.ville,
@@ -208,6 +210,24 @@ export function ArtisanForm({ isOpen, onClose, onSubmit, editingArtisan }: Artis
                         required
                       />
                     </div>
+                  </div>
+
+                  {/* Métier */}
+                  <div>
+                    <label className="label-jarvis">Métier *</label>
+                    <select
+                      name="metier"
+                      value={formData.metier}
+                      onChange={(e) => setFormData(prev => ({ ...prev, metier: e.target.value as Metier }))}
+                      className="input-jarvis w-full"
+                      required
+                    >
+                      {(Object.keys(METIER_LABELS) as Metier[]).map((key) => (
+                        <option key={key} value={key}>
+                          {METIER_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Address */}

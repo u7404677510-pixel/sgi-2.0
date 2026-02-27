@@ -1,26 +1,39 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, Users, AlertTriangle, Sparkles, Filter } from 'lucide-react';
+import { Plus, Search, Users, AlertTriangle, Sparkles, ChevronDown } from 'lucide-react';
 import { useArtisanStore, useArtisanHydration } from '@/stores/artisanStore';
+import { useDevisStore } from '@/stores/devisStore';
 import { ArtisanCard, ArtisanForm } from '@/components/artisans';
 import { GlassPanel, HexButton, NeonText } from '@/components/jarvis';
-import { Artisan, ArtisanFormData } from '@/types';
+import { Artisan, ArtisanFormData, Metier, METIER_LABELS, METIER_COLORS } from '@/types';
 
 export default function ArtisansPage() {
   const { artisans, error, addArtisan, updateArtisan, deleteArtisan } = useArtisanStore();
   const hasHydrated = useArtisanHydration();
+  const { interventions, subscribeToInterventions } = useDevisStore();
   
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingArtisan, setEditingArtisan] = useState<Artisan | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<Artisan | null>(null);
+  const [filterMetier, setFilterMetier] = useState<Metier | 'tous'>('tous');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    const unsub = subscribeToInterventions();
+    return () => unsub();
+  }, [subscribeToInterventions]);
+
+  const interventionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    interventions.forEach(i => {
+      counts[i.artisan_id] = (counts[i.artisan_id] || 0) + 1;
+    });
+    return counts;
+  }, [interventions]);
 
   const handleSubmit = async (data: ArtisanFormData) => {
     if (editingArtisan) {
@@ -47,12 +60,17 @@ export default function ArtisansPage() {
     }
   };
 
-  const filteredArtisans = artisans.filter(
-    artisan =>
-      artisan.nom_societe.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      artisan.nom_artisan.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      artisan.ville.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredArtisans = artisans.filter(artisan => {
+    const q = searchQuery.toLowerCase();
+    const metierLabel = artisan.metier ? METIER_LABELS[artisan.metier]?.toLowerCase() || '' : '';
+    const matchesSearch =
+      artisan.nom_societe.toLowerCase().includes(q) ||
+      artisan.nom_artisan.toLowerCase().includes(q) ||
+      artisan.ville.toLowerCase().includes(q) ||
+      metierLabel.includes(q);
+    const matchesMetier = filterMetier === 'tous' || artisan.metier === filterMetier;
+    return matchesSearch && matchesMetier;
+  });
 
   const isLoading = !mounted || !hasHydrated;
 
@@ -105,7 +123,7 @@ export default function ArtisansPage() {
         </HexButton>
       </motion.div>
 
-      {/* Search & Stats */}
+      {/* Search & Filter Bar */}
       <motion.div
         className="flex flex-col md:flex-row gap-4 mb-8"
         initial={{ opacity: 0, y: 20 }}
@@ -140,14 +158,41 @@ export default function ArtisansPage() {
               outline: 'none',
             }}
           />
-          <Filter
+        </div>
+
+        {/* Métier Dropdown Filter */}
+        <div className="relative">
+          <select
+            value={filterMetier}
+            onChange={e => setFilterMetier(e.target.value as Metier | 'tous')}
+            className="appearance-none px-5 pr-10 py-3.5 rounded-xl text-sm font-medium uppercase tracking-wider cursor-pointer"
+            style={{
+              backgroundColor: 'rgba(10, 10, 10, 0.8)',
+              border: `1px solid ${filterMetier !== 'tous' ? `${METIER_COLORS[filterMetier as Metier]}50` : 'rgba(0, 255, 255, 0.15)'}`,
+              color: filterMetier !== 'tous' ? METIER_COLORS[filterMetier as Metier] : '#00FFFF',
+              outline: 'none',
+              minWidth: '180px',
+            }}
+          >
+            <option value="tous">Tous les métiers</option>
+            {(Object.keys(METIER_LABELS) as Metier[]).map((metier) => {
+              const count = artisans.filter(a => a.metier === metier).length;
+              return (
+                <option key={metier} value={metier}>
+                  {METIER_LABELS[metier]} ({count})
+                </option>
+              );
+            })}
+          </select>
+          <ChevronDown
             size={16}
             style={{
               position: 'absolute',
-              right: '16px',
+              right: '12px',
               top: '50%',
               transform: 'translateY(-50%)',
-              color: 'rgba(0, 255, 255, 0.2)',
+              color: filterMetier !== 'tous' ? METIER_COLORS[filterMetier as Metier] : 'rgba(0, 255, 255, 0.4)',
+              pointerEvents: 'none',
             }}
           />
         </div>
@@ -272,6 +317,7 @@ export default function ArtisansPage() {
               artisan={artisan}
               onEdit={handleEdit}
               onDelete={handleDelete}
+              interventionCount={interventionCounts[artisan.id] || 0}
               index={index}
             />
           ))}

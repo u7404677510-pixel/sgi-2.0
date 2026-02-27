@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, Building2, Check, Search } from 'lucide-react';
-import { Artisan } from '@/types';
+import { Artisan, METIER_LABELS, METIER_COLORS } from '@/types';
 
 interface ArtisanSelectorProps {
   artisans: Artisan[];
@@ -179,7 +179,20 @@ export function ArtisanSelector({
                         {/* Info */}
                         <div className="flex-grow text-left">
                           <p className="text-jarvis-cyan font-medium">{artisan.nom_societe}</p>
-                          <p className="text-xs text-jarvis-cyan/50">{artisan.nom_artisan}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-xs text-jarvis-cyan/50">{artisan.nom_artisan}</p>
+                            {artisan.metier && (
+                              <span
+                                className="text-[10px] px-1.5 py-0.5 rounded-full"
+                                style={{
+                                  backgroundColor: `${METIER_COLORS[artisan.metier]}15`,
+                                  color: METIER_COLORS[artisan.metier],
+                                }}
+                              >
+                                {METIER_LABELS[artisan.metier]}
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         {/* Selected Check */}

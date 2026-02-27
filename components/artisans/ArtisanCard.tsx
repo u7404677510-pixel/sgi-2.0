@@ -1,18 +1,19 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Artisan } from '@/types';
-import { Phone, Mail, MapPin, Building2, Edit, Trash2 } from 'lucide-react';
+import { Artisan, METIER_LABELS, METIER_COLORS } from '@/types';
+import { Phone, Mail, MapPin, Building2, Edit, Trash2, Wrench, ClipboardList } from 'lucide-react';
 import { IconButton } from '@/components/jarvis';
 
 interface ArtisanCardProps {
   artisan: Artisan;
   onEdit: (artisan: Artisan) => void;
   onDelete: (artisan: Artisan) => void;
+  interventionCount?: number;
   index?: number;
 }
 
-export function ArtisanCard({ artisan, onEdit, onDelete, index = 0 }: ArtisanCardProps) {
+export function ArtisanCard({ artisan, onEdit, onDelete, interventionCount = 0, index = 0 }: ArtisanCardProps) {
   return (
     <motion.div
       className="relative group"
@@ -51,6 +52,19 @@ export function ArtisanCard({ artisan, onEdit, onDelete, index = 0 }: ArtisanCar
               <p className="text-jarvis-cyan/60 text-sm truncate">
                 {artisan.nom_artisan}
               </p>
+              {artisan.metier && (
+                <span
+                  className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium"
+                  style={{
+                    backgroundColor: `${METIER_COLORS[artisan.metier]}15`,
+                    border: `1px solid ${METIER_COLORS[artisan.metier]}40`,
+                    color: METIER_COLORS[artisan.metier],
+                  }}
+                >
+                  <Wrench size={10} />
+                  {METIER_LABELS[artisan.metier]}
+                </span>
+              )}
             </div>
           </div>
           
@@ -76,10 +90,27 @@ export function ArtisanCard({ artisan, onEdit, onDelete, index = 0 }: ArtisanCar
             )}
           </div>
           
-          {/* SIRET */}
-          <div className="px-3 py-2 bg-jarvis-bg/50 rounded-lg border border-glass-border">
-            <span className="text-xs font-mono text-jarvis-cyan/50">SIRET: </span>
-            <span className="text-xs font-mono text-jarvis-cyan">{artisan.siret}</span>
+          {/* SIRET & Interventions */}
+          <div className="flex items-center gap-3">
+            <div className="flex-grow px-3 py-2 bg-jarvis-bg/50 rounded-lg border border-glass-border">
+              <span className="text-xs font-mono text-jarvis-cyan/50">SIRET: </span>
+              <span className="text-xs font-mono text-jarvis-cyan">{artisan.siret}</span>
+            </div>
+            <div
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border"
+              style={{
+                backgroundColor: interventionCount > 0 ? 'rgba(0, 255, 136, 0.08)' : 'rgba(10, 10, 10, 0.5)',
+                borderColor: interventionCount > 0 ? 'rgba(0, 255, 136, 0.25)' : 'rgba(0, 255, 255, 0.1)',
+              }}
+            >
+              <ClipboardList size={13} style={{ color: interventionCount > 0 ? '#00FF88' : 'rgba(0, 255, 255, 0.3)' }} />
+              <span
+                className="text-sm font-bold font-display"
+                style={{ color: interventionCount > 0 ? '#00FF88' : 'rgba(0, 255, 255, 0.3)' }}
+              >
+                {interventionCount}
+              </span>
+            </div>
           </div>
           
           {/* Actions */}
